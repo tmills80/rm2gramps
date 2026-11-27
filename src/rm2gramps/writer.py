@@ -51,7 +51,12 @@ from .notes_dedup import (
     load_notes,
     note_handles_for_texts,
 )
-from .people import NameRecord, PersonRecord, render_person_xml
+from .people import (
+    SEX_UNKNOWN,
+    NameRecord,
+    PersonRecord,
+    render_person_xml,
+)
 from .places import PlaceRecord, render_place_xml
 from .repositories import RepositoryRecord, render_repository_xml
 from .schema_order import reorder_children
@@ -381,7 +386,7 @@ def load_people(
         out.append(PersonRecord(
             person_id=pid,
             unique_id=pr["UniqueID"] or "",
-            sex=pr["Sex"] or 0,
+            sex=pr["Sex"] if pr["Sex"] is not None else SEX_UNKNOWN,
             primary_name=primary,
             alt_names=alts,
             event_refs=event_refs_by_pid.get(pid, ()),

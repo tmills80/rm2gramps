@@ -530,7 +530,9 @@ def synthetic_db() -> Iterator[str]:
         (b"<Root><Version>11000</Version><STVersion>700</STVersion>"
          b"<UniqueID>FAKE-UUID</UniqueID><RootPerson>1</RootPerson></Root>",),
     )
-    for pid, uid, sex in ((1, "synth-1", 1), (2, "synth-2", 2), (3, "synth-3", 0)):
+    # 1 = Zed (father), 2 = Wren (child, then mother), 3 = Vic (mother).
+    # RM stores Sex as 0 = male, 1 = female, 2 = unknown.
+    for pid, uid, sex in ((1, "synth-1", 0), (2, "synth-2", 1), (3, "synth-3", 2)):
         cur.execute(
             "INSERT INTO PersonTable VALUES (?, ?, ?, 0, 0)", (pid, uid, sex)
         )
@@ -654,6 +656,27 @@ def test_person_family_links_use_the_right_gramps_tag(synthetic_people) -> None:
     p3 = render_person_xml(synthetic_people[3], change=0)
     assert '<parentin hlink="_g_f1"/>' in p3
     assert "<childof" not in p3
+
+
+def test_gender_matches_the_rm_sex_value(synthetic_people) -> None:
+    """RM Sex is 0 = male, 1 = female, 2 = unknown.
+
+    The family table cross-checks it: the person in
+    ``FamilyTable.FatherID`` is the husband, so must carry the male
+    code, and the person in ``MotherID`` the female one. Reading RM's
+    order the other way round rendered every man as a woman and every
+    woman as unknown.
+    """
+    from rm2gramps.people import render_person_xml
+
+    father = render_person_xml(synthetic_people[1], change=0)
+    assert "<gender>M</gender>" in father
+
+    mother = render_person_xml(synthetic_people[2], change=0)
+    assert "<gender>F</gender>" in mother
+
+    unknown = render_person_xml(synthetic_people[3], change=0)
+    assert "<gender>U</gender>" in unknown
 
 
 def test_load_people_handles_person_with_nothing(synthetic_people) -> None:

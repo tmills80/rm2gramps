@@ -395,6 +395,16 @@ Note that `FamilyTable WHERE FatherID=? OR MotherID=?` is the
 **co-parent** walk, not the "parents of" walk — a person's own parents
 come from `ChildTable` → `FamilyTable.FatherID` / `MotherID`.
 
+### Gender
+
+RM's `PersonTable.Sex` is **0 = male, 1 = female, 2 = unknown**, and
+maps straight onto Gramps' `<gender>M</gender>` / `F` / `U`.
+
+The order is worth stating because it is not the intuitive one: RM
+does *not* store unknown as 0. Two ways to check it against a real
+tree — the person in `FamilyTable.FatherID` is the husband, so their
+`Sex` must be 0, and the person in `MotherID` must be 1.
+
 ## Identity
 
 | Object | Handle scheme | Display id |
@@ -464,7 +474,7 @@ Two things about `writer.py` that are easy to break:
 
 ## Tests
 
-217 tests — 152 run without the fixture, 65 are skipped until it is
+219 tests — 154 run without the fixture, 65 are skipped until it is
 available. Pure renderer tests need no fixture; writer and CLI tests
 use `SampleTree.rmtree` (RM 11.0, 4.6 MB) at the repo root.
 

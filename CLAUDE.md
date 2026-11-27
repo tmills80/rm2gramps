@@ -18,7 +18,7 @@ anything — it is short and it binds.
 
 ```sh
 uv sync --all-extras      # setup
-uv run pytest tests/ -q   # run (217 tests)
+uv run pytest tests/ -q   # run (219 tests)
 ```
 
 `SampleTree.rmtree` (RM 11, 4.6 MB) sits at the repository root and is
@@ -85,6 +85,15 @@ Rules that the code enforces and the tests pin:
   folds them into the `Person` bucket; dropping them cost 33 links
   and left 4 citations with no owner at all. Any other owner type
   outside 0–4 is warned and skipped.
+- **RM's `PersonTable.Sex` is 0 = male, 1 = female, 2 = unknown.**
+  Not 0/1/2 = unknown/male/female — the schema doc claimed the
+  opposite until 2026-11-27. RM's own query idiom joins `Sex = 0` to
+  `FamilyTable.FatherID` (the husband) and `Sex = 1` to `MotherID`, and
+  the observed 206 / 212 / 11 distribution in a 429-person tree only
+  reads sensibly as 206 male, 212 female, 11 unknown. Reading it the
+  other way imported every woman as a man and every man as unknown.
+  The constants live in `people.py` (`SEX_MALE` / `SEX_FEMALE` /
+  `SEX_UNKNOWN`); a NULL sex is unknown, never male.
 - **`<childof>` and `<parentin>` are opposites, and the direction is
   load-bearing.** `<childof>` means "this person is a *child* of that
   family"; `<parentin>` means "this person is a *parent* in that

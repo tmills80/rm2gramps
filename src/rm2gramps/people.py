@@ -4,8 +4,10 @@ Pure-function renderer. Takes a :class:`PersonRecord` plus the
 per-person data the writer assembles (event refs, parent families,
 families-as-parent, alt names) and returns one <person> XML string.
 
-Gender mapping: RM ``Sex`` is 0/1/2 (unknown/male/female); Gramps
-``<gender>`` is U/M/F. Straight map.
+Gender mapping: RM ``Sex`` is 0/1/2 (**male/female/unknown**); Gramps
+``<gender>`` is M/F/U. Straight map — but note that RM's order is the
+*opposite* of the one the schema doc used to claim: RM does not store
+unknown as 0. See :data:`SEX_MALE` below for the evidence.
 
 Alt names: ``NameTable.NameType`` values 0 (Birth Name) / 1 (Married
 Name) / 2 (Alias) / 3 (Immigrant) / 4 (Maiden) etc. The first row
@@ -56,11 +58,34 @@ _NAME_TYPE_MAP: dict[int, str] = {
 }
 
 
+# RM PersonTable.Sex values.
+#
+# RM stores 0 = male, 1 = female, 2 = unknown — *not* the
+# 0/1/2 = unknown/male/female order that rmread's schema doc claimed
+# until 2026-11-27. Three independent lines of evidence:
+#
+#   1. RM's own community query idiom joins ``Sex = 0`` to
+#      ``FamilyTable.FatherID`` (the husband) and ``Sex = 1`` to
+#      ``MotherID`` — a man is the father, a woman the mother.
+#   2. The observed sex distribution in a 429-person tree is
+#      206 / 212 / 11, which reads as 206 male, 212 female,
+#      11 unknown. Read the other way it would be 206 unknown,
+#      212 male and 11 female — implausible for a family tree.
+#   3. A reported symptom: with the old order, women imported as
+#      male and men imported as unknown — exactly what the old
+#      order predicts.
+#
+# So `SEX_MALE = 0` and `SEX_UNKNOWN = 2`. Gramps' own `<gender>`
+# vocabulary is M / F / U.
+SEX_MALE = 0
+SEX_FEMALE = 1
+SEX_UNKNOWN = 2
+
 # RM Sex int → Gramps <gender> single letter.
 _SEX_MAP: dict[int, str] = {
-    0: "U",   # unknown
-    1: "M",   # male
-    2: "F",   # female
+    SEX_MALE: "M",
+    SEX_FEMALE: "F",
+    SEX_UNKNOWN: "U",
 }
 
 

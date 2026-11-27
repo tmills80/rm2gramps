@@ -5,7 +5,7 @@ T7 cases from ``plans/rm2gramps.md`` § T7:
 - person minimum (gender, primary name, _UID attribute)
 - eventrefs in chronological (SortDate) order
 - childof / parentin walks via ChildTable → FamilyTable
-- gender mapping: RM Sex 0/1/2 → Gramps U/M/F
+- gender mapping: RM Sex 0/1/2 (male/female/unknown) → Gramps M/F/U
 - alt names: multiple NameTable rows → multiple <name> elements,
   NameType=0 stays ``Birth Name``, others mapped to Gramps strings
 
@@ -32,7 +32,7 @@ def test_person_minimum() -> None:
     rec = PersonRecord(
         person_id=1,
         unique_id="B4D8A126626343AE",
-        sex=1,
+        sex=0,
         primary_name=NameRecord(
             surname="Mills",
             given="Tristan William Ernest",
@@ -59,11 +59,11 @@ def test_person_minimum() -> None:
 
 
 def test_person_gender_unknown() -> None:
-    """RM Sex=0 (unknown) → <gender>U</gender>."""
+    """RM Sex=2 (unknown) → <gender>U</gender>."""
     rec = PersonRecord(
         person_id=2,
         unique_id="CCCC0000",
-        sex=0,
+        sex=2,
         primary_name=NameRecord(
             surname="Doe", given="Jane", prefix="", suffix="",
         ),
@@ -76,12 +76,34 @@ def test_person_gender_unknown() -> None:
     assert "<gender>U</gender>" in xml
 
 
+def test_person_gender_male() -> None:
+    """RM Sex=0 (male) → <gender>M</gender>.
+
+    RM stores 0 = male, not 0 = unknown. Getting this backwards
+    rendered every man as a woman and every woman as unknown.
+    """
+    rec = PersonRecord(
+        person_id=4,
+        unique_id="EEEE2222",
+        sex=0,
+        primary_name=NameRecord(
+            surname="Doe", given="John", prefix="", suffix="",
+        ),
+        alt_names=(),
+        event_refs=(),
+        parent_families=(),
+        child_families=(),
+    )
+    xml = render_person_xml(rec, change=1700000000)
+    assert "<gender>M</gender>" in xml
+
+
 def test_person_gender_female() -> None:
-    """RM Sex=2 → <gender>F</gender>."""
+    """RM Sex=1 → <gender>F</gender>."""
     rec = PersonRecord(
         person_id=3,
         unique_id="DDDD1111",
-        sex=2,
+        sex=1,
         primary_name=NameRecord(
             surname="Doe", given="Jane", prefix="", suffix="",
         ),

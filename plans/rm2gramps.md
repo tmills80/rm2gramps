@@ -89,6 +89,22 @@ shared RootsMagic markup dialect. `rmread` lives in a **separate
 repository** now, and its `docs/rm11-schema.md` is the single source of
 truth for column names and FactType IDs — not a copy in this repo.
 
+**Changed 2026-11-27.** Two RM facts this plan and `rmread`'s schema
+doc had wrong, both of which produced invalid Gramps trees:
+
+- **Gender.** RM stores `PersonTable.Sex` as **0 = male, 1 = female,
+  2 = unknown** — not 0/1/2 = unknown/male/female. The old order
+  imported every woman as a man and every man as sex-unknown. RM's own
+  query idiom joins `Sex = 0` to `FamilyTable.FatherID` and `Sex = 1`
+  to `MotherID`, and the 206 / 212 / 11 distribution in a 429-person
+  tree only reads sensibly as 206 male, 212 female, 11 unknown.
+- **Family links.** `<childof>` and `<parentin>` were swapped in
+  every export, so a child appeared in Gramps as married to their own
+  parents. See *Architecture rules* in `AGENTS.md`.
+
+Both are pinned by tests now. `rmread`'s schema doc records the
+correction with its evidence.
+
 ## Identity stability
 
 A `.gramps` file references objects via **handles** (string ids). For
@@ -370,8 +386,10 @@ This is the round-trip test. If this passes, the v1 tool is shippable.
    Researchers will see dates with reduced precision; v2 can render
    the raw string via `<datespan>`.
 
-2. **Gender mapping.** RM has 0/1/2 (unknown/male/female); Gramps has
-   M/F/U. Straight map. **Decision: M=1, F=2, U=0.**
+2. **Gender mapping.** RM has 0/1/2; Gramps has M/F/U. Straight map.
+   **Decision: M=0, F=1, U=2.** (Corrected 2026-11-27 — the decision
+   below previously read "M=1, F=2, U=0", which was wrong; see the
+   **Changed** note at the top of this plan.)
 
 3. **Living/privacy.** AGENTS.md and `references/evidence-discipline.md`
    § "Anonymisation for public commits" says don't commit records of

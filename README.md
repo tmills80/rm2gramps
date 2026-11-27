@@ -372,6 +372,29 @@ given. The gzip header carries neither the clock nor the output path,
 so the **file on disk** is byte-identical between runs too — not just
 the XML inside it.
 
+### Family relationships
+
+A person's links to a family come from two different RM tables, and
+they map to two different Gramps elements:
+
+| RM source | Meaning | Gramps |
+|---|---|---|
+| `FamilyTable.FatherID` / `MotherID` | the person is a **parent** in that family | `<parentin hlink="…"/>` |
+| `ChildTable` | the person is a **child** in that family | `<childof hlink="…"/>` |
+
+The `<family>` element carries the same information from the other
+side (`<father>`, `<mother>`, `<childref>`). Gramps reads the two as
+exact opposites: `<childof>` says "this person is a child of that
+family", `<parentin>` says "this person is a parent in that family".
+Swapping them makes a child show up in Gramps as married to their own
+parents, so the direction is pinned by a test
+(`test_person_family_links_use_the_right_gramps_tag`) and re-checked
+against the whole export on every SampleTree run.
+
+Note that `FamilyTable WHERE FatherID=? OR MotherID=?` is the
+**co-parent** walk, not the "parents of" walk — a person's own parents
+come from `ChildTable` → `FamilyTable.FatherID` / `MotherID`.
+
 ## Identity
 
 | Object | Handle scheme | Display id |
@@ -441,7 +464,8 @@ Two things about `writer.py` that are easy to break:
 
 ## Tests
 
-199 tests. Pure renderer tests need no fixture; writer and CLI tests
+217 tests — 152 run without the fixture, 65 are skipped until it is
+available. Pure renderer tests need no fixture; writer and CLI tests
 use `SampleTree.rmtree` (RM 11.0, 4.6 MB) at the repo root.
 
 ```sh

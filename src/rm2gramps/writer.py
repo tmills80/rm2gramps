@@ -357,8 +357,14 @@ def load_people(
     scope = ",".join("?" for _ in pids)
     names_by_pid = _load_names_for_people(con, pids, scope)
     event_refs_by_pid = _load_event_refs_for_people(con, pids, scope)
-    parent_fams_by_pid = _load_parent_families_for_people(con, pids, scope)
-    child_fams_by_pid = _load_child_families_for_people(con, pids, scope)
+    # Direction matters. ``fams_as_parent`` are the families in which
+    # this person is a parent (RM FatherID / MotherID); ``fams_as_child``
+    # are the families in which this person is a child (RM ChildTable).
+    # PersonRecord.parent_families means "the families of this person's
+    # parents" — the child side — and PersonRecord.child_families means
+    # "the families in which this person is a parent".
+    fams_as_parent = _load_families_as_parent(con, pids, scope)
+    fams_as_child = _load_families_as_child(con, pids, scope)
 
     out: list[PersonRecord] = []
     for pr in person_rows:
@@ -379,8 +385,8 @@ def load_people(
             primary_name=primary,
             alt_names=alts,
             event_refs=event_refs_by_pid.get(pid, ()),
-            parent_families=parent_fams_by_pid.get(pid, ()),
-            child_families=child_fams_by_pid.get(pid, ()),
+            parent_families=fams_as_child.get(pid, ()),
+            child_families=fams_as_parent.get(pid, ()),
         ))
     return out
 
@@ -452,12 +458,21 @@ def _load_event_refs_for_people(
     return {pid: tuple(v) for pid, v in by_pid.items()}
 
 
-def _load_parent_families_for_people(
+def _load_families_as_parent(
     con: sqlite3.Connection,
     pids: Sequence[int],
     scope: str,
 ) -> dict[int, tuple[int, ...]]:
-    """One query: families where each person is Father or Mother."""
+    """One query: the families in which each person is a parent.
+
+    RM stores the two spouses on the family row itself
+    (``FamilyTable.FatherID`` / ``MotherID``).  A person named there is
+    a parent *in* that family — Gramps renders that as ``<parentin>``.
+
+    Note this is the co-parent walk, not the "parents of" walk: a
+    person's own parents are found via ChildTable (see
+    :func:`_load_families_as_child`).
+    """
     rows = con.execute(
         f"""
         SELECT FatherID, MotherID, FamilyID
@@ -475,12 +490,16 @@ def _load_parent_families_for_people(
     return {pid: tuple(sorted(v)) for pid, v in by_pid.items()}
 
 
-def _load_child_families_for_people(
+def _load_families_as_child(
     con: sqlite3.Connection,
     pids: Sequence[int],
     scope: str,
 ) -> dict[int, tuple[int, ...]]:
-    """One query: families where each person appears as a child."""
+    """One query: the families in which each person appears as a child.
+
+    ``ChildTable`` is the authoritative child→family link.  Gramps
+    renders a person who is a child of a family as ``<childof>``.
+    """
     rows = con.execute(
         f"""
         SELECT ChildID, FamilyID

@@ -112,6 +112,45 @@ def test_writer_round_trip_against_sample_tree() -> None:
                 f"{parentin.get('hlink')}"
             )
 
+    # Direction invariant: <childof> means "this person is a child of
+    # that family"; <parentin> means "this person is a parent in that
+    # family". Gramps reads them as exactly that, so swapping the two
+    # makes a child show up as married to their own parents — the bug
+    # that produced "invalid Gramps trees" in v3.3.
+    #
+    # Only the *presence* of the right tag is asserted. RM data can
+    # legitimately record a person as both a parent and a child of one
+    # family, and the export reproduces that faithfully; asserting the
+    # tag's absence would fail on such data for the wrong reason.
+    childof_by_person: dict[str, set[str]] = {}
+    parentin_by_person: dict[str, set[str]] = {}
+    for p in people:
+        handle = p.get("handle")
+        childof_by_person[handle] = {
+            e.get("hlink") for e in p.findall(f"{{{GRAMPS_NS}}}childof")
+        }
+        parentin_by_person[handle] = {
+            e.get("hlink") for e in p.findall(f"{{{GRAMPS_NS}}}parentin")
+        }
+
+    for f in families:
+        family_handle = f.get("handle")
+        for tag in ("father", "mother"):
+            ref = f.find(f"{{{GRAMPS_NS}}}{tag}")
+            if ref is None:
+                continue
+            who = ref.get("hlink")
+            assert family_handle in parentin_by_person.get(who, set()), (
+                f"family {f.get('id')} {tag} {who} is not marked <parentin> "
+                f"for that family"
+            )
+        for childref in f.findall(f"{{{GRAMPS_NS}}}childref"):
+            who = childref.get("hlink")
+            assert family_handle in childof_by_person.get(who, set()), (
+                f"family {f.get('id')} child {who} is not marked <childof> "
+                f"for that family"
+            )
+
     # Every <place hlink> on an <event> resolves to a real <placeobj>.
     for ev in events:
         place_ref = ev.find(f"{{{GRAMPS_NS}}}place")
@@ -567,18 +606,54 @@ def test_load_people_handles_missing_primary_name(synthetic_people) -> None:
 
 
 def test_load_people_keeps_family_links(synthetic_people) -> None:
-    """childof / parentin survive the batched family queries."""
+    """childof / parentin survive the batched family queries.
+
+    The synthetic tree is::
+
+        Family 1   father=person 1, mother=person 3, child=person 2
+        Family 2   father=person 1, mother=person 2
+
+    ``parent_families`` is the *child* side — the families this person
+    was born into.  ``child_families`` is the *parent* side — the
+    families this person is a parent in.  The two are easy to swap, and
+    swapping them makes Gramps show a child as married to their own
+    parents.
+    """
     p1 = synthetic_people[1]
-    assert p1.parent_families == (1, 2)
-    assert p1.child_families == ()
+    assert p1.parent_families == ()
+    assert p1.child_families == (1, 2)
 
     p2 = synthetic_people[2]
-    assert p2.child_families == (1,)
-    assert p2.parent_families == (2,)
+    assert p2.parent_families == (1,)
+    assert p2.child_families == (2,)
 
     p3 = synthetic_people[3]
-    assert p3.parent_families == (1,)
-    assert p3.child_families == ()
+    assert p3.parent_families == ()
+    assert p3.child_families == (1,)
+
+
+def test_person_family_links_use_the_right_gramps_tag(synthetic_people) -> None:
+    """A parent is <parentin>; a child is <childof>.
+
+    This pins the writer→renderer seam. Gramps reads <childof> as "this
+    person is a child of that family" and <parentin> as "this person is
+    a parent in that family" — so if the two are swapped, Gramps shows a
+    child married to their own parents.
+    """
+    from rm2gramps.people import render_person_xml
+
+    p1 = render_person_xml(synthetic_people[1], change=0)
+    assert '<parentin hlink="_g_f1"/>' in p1
+    assert '<parentin hlink="_g_f2"/>' in p1
+    assert "<childof" not in p1
+
+    p2 = render_person_xml(synthetic_people[2], change=0)
+    assert '<childof hlink="_g_f1"/>' in p2
+    assert '<parentin hlink="_g_f2"/>' in p2
+
+    p3 = render_person_xml(synthetic_people[3], change=0)
+    assert '<parentin hlink="_g_f1"/>' in p3
+    assert "<childof" not in p3
 
 
 def test_load_people_handles_person_with_nothing(synthetic_people) -> None:

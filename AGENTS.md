@@ -186,6 +186,18 @@ Three rules the code enforces and the tests pin:
   folds them into the `Person` bucket; dropping them cost 33 links
   and left 4 citations with no owner at all. Any other owner type
   outside 0–4 is warned and skipped.
+- **`<childof>` and `<parentin>` are opposites, and the direction is
+  load-bearing.** `<childof>` means "this person is a *child* of that
+  family"; `<parentin>` means "this person is a *parent* in that
+  family". They come from two different RM tables: `ChildTable` gives
+  the child side, `FamilyTable.FatherID` / `MotherID` gives the parent
+  side. Swapping them makes Gramps show a child married to their own
+  parents — the "invalid Gramps trees" bug in v3.3, where every
+  relationship in every export was inverted. The loader names say
+  which side is which (`_load_families_as_child` /
+  `_load_families_as_parent`), and
+  `tests/test_writer.py::test_person_family_links_use_the_right_gramps_tag`
+  pins the rendered tags.
 
 ## Layout
 

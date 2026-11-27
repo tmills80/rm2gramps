@@ -41,6 +41,24 @@ The two are expected to sit side by side:
 resolves it from `../rmread`. Delete that block once `rmread` is
 published.
 
+## Setup commands
+
+`uv` drives everything, from the repository root. The tool installs
+from `src/`; `rmread` resolves from the sibling checkout — see
+*Sibling repository* above.
+
+- Install dependencies: `uv sync --all-extras`
+- Run the CLI: `uv run rm2gramps --help`
+- Run the tests: `uv run pytest tests/ -q`
+
+There is **no linter and no type checker** configured — no ruff,
+mypy, flake8 or black. `pytest` is the only gate on a change. Don't
+add a lint step to a pull request without adding the configuration
+that backs it.
+
+The CLI exits `0` on success and `2` on an input / IO error (file
+missing, schema rejection, write failure).
+
 ## House style
 
 - **Plain Python 3.12+**, standard library first. Reach for a
@@ -68,6 +86,41 @@ published.
 - Errors raise with context. `raise ValueError(f"line {lineno}: …")`,
   not bare `raise ValueError`.
 - Tests live next to the code they test, named `test_*.py`.
+
+## Testing
+
+- Run: `uv run pytest tests/ -q`
+- 217 tests: 152 run without the sample database, 65 are skipped
+  until the fixture is available
+
+`SampleTree.rmtree` (RM 11, 4.6 MB) sits at the repository root and is
+gitignored. Tests that need it **skip** rather than fail when it is
+absent — a fresh clone without the fixture is a normal state, not a
+broken one. Point `RM_SAMPLE_TREE` at another file to override the
+auto-detection:
+
+```sh
+RM_SAMPLE_TREE=/path/to/SampleTree.rmtree uv run pytest tests/ -q
+```
+
+On PowerShell: `$env:RM_SAMPLE_TREE = 'C:\path\to\SampleTree.rmtree'`.
+
+The export is checked against Gramps' own **DTD**, not an XSD. The
+DTD is vendored at `tests/data/grampsxml.dtd` (Gramps is GPL — see
+the license header) and matched by `tests/grampsdtd.py`, a stdlib
+content-model checker; `tests/test_grampsdtd.py` asserts that the
+checker *rejects* known-bad shapes, so the checker itself is
+trustworthy. `tests/test_schema.py` pins `schema_order.CHILD_ORDER`
+against that same DTD — see *Architecture rules*.
+
+There is **no CI workflow**, so nothing runs the suite for you. Run
+`uv run pytest tests/ -q` before opening a pull request.
+
+New fixtures follow the synthetic-data conventions: a six-or-more
+identical-letter surname (`AAAAAA`), a recognisable placeholder given
+name (`Zoe`, `Wren`), a tagged-fake place (`FFakePlace-1`), and
+`fp-` / `FAKE-UUID-` id prefixes. See
+[`docs/scaffolding-context.md`](docs/scaffolding-context.md).
 
 ## Conventions for evidence handling
 

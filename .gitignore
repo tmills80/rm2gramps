@@ -22,3 +22,7 @@ gramps-example-db/
 # Build artefacts
 build/
 dist/
+
+# Artefacts of the Gramps validation harness (tools/gramps-check).
+tools/gramps-check/gramps-db/
+tools/gramps-check/*.bak

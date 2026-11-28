@@ -232,6 +232,7 @@ plans/                                     ← the design record
 src/rm2gramps/                             ← library code on src-layout
 src/rm2gramps/cli/                         ← CLI entry points
 tests/                                     ← tests next to the code
+tools/gramps-check/                        ← optional dev tool: check an export against real Gramps
 ```
 
 `plans/` is the design record: what was decided, what was verified, what
@@ -243,6 +244,12 @@ Per-tool `docs/` may hold things like `scaffolding-context.md` —
 domain-specific refinements of the general scaffolding conventions,
 written when a project has its own (fake-data rules, schema-name
 quirks, read-only belt-and-braces).
+
+`tools/` holds developer tools that are **not** part of the package and
+not test dependencies. `tools/gramps-check/` loads an export into real
+Gramps and reports what Gramps built from it — the check that found the
+inverted family links. Gramps is a separate install; the package itself
+keeps its "standard library only" promise.
 
 Real research data (RootsMagic `.rmtree`, Gramps XML) lives outside the
 repository and is gitignored.

@@ -160,6 +160,21 @@ def test_writer_round_trip_against_sample_tree() -> None:
                 f"placeobj {place_ref.get('hlink')}"
             )
 
+    # The other direction: every exported place is used by an event.
+    # RM's PlaceTable holds master places — the parents in RM's own
+    # place hierarchy, which no event points at — and places left
+    # behind by merges. Exporting those produced <placeobj> elements
+    # that nothing referenced.
+    referenced_places = {
+        ev.find(f"{{{GRAMPS_NS}}}place").get("hlink")
+        for ev in events
+        if ev.find(f"{{{GRAMPS_NS}}}place") is not None
+    }
+    assert place_handles <= referenced_places, (
+        "exported places that no event references: "
+        f"{sorted(place_handles - referenced_places)}"
+    )
+
     # v2.1 invariants: every <citationref> resolves to a real
     # <citation>, every <sourceref> on a citation resolves to a real
     # <source>, every <citation> has a parent <sourceref> (no orphans).
@@ -505,7 +520,7 @@ def synthetic_db() -> Iterator[str]:
                                   DataRec BLOB, UTCModDate FLOAT);
         CREATE TABLE PersonTable (PersonID INTEGER PRIMARY KEY, UniqueID TEXT,
                                   Sex INTEGER, Living INTEGER,
-                                  IsPrivate INTEGER);
+                                  IsPrivate INTEGER, Note TEXT);
         CREATE TABLE NameTable (NameID INTEGER PRIMARY KEY, OwnerID INTEGER,
                                 Surname TEXT, Given TEXT, Prefix TEXT,
                                 Suffix TEXT, Nickname TEXT, NameType INTEGER,
@@ -518,12 +533,37 @@ def synthetic_db() -> Iterator[str]:
                                  Sentence TEXT, Details TEXT, Note TEXT);
         CREATE TABLE FamilyTable (FamilyID INTEGER PRIMARY KEY,
                                   FatherID INTEGER, MotherID INTEGER,
-                                  ChildID INTEGER);
+                                  ChildID INTEGER, Note TEXT);
         CREATE TABLE ChildTable (RecID INTEGER PRIMARY KEY, ChildID INTEGER,
                                  FamilyID INTEGER, RelFather INTEGER,
                                  RelMother INTEGER, ChildOrder INTEGER);
-        CREATE TABLE PlaceTable (PlaceID INTEGER PRIMARY KEY, Name TEXT);
+        CREATE TABLE PlaceTable (PlaceID INTEGER PRIMARY KEY, Name TEXT,
+                                 Note TEXT);
         CREATE TABLE FactTypeTable (FactTypeID INTEGER PRIMARY KEY, Name TEXT);
+        CREATE TABLE SourceTable (SourceID INTEGER PRIMARY KEY, Name TEXT,
+                                  IsPrivate INTEGER, ActualText TEXT,
+                                  RefNumber TEXT, Comments TEXT);
+        CREATE TABLE CitationTable (CitationID INTEGER PRIMARY KEY,
+                                    SourceID INTEGER, RefNumber TEXT,
+                                    ActualText TEXT, ShortFootnote TEXT,
+                                    Footnote TEXT, Bibliography TEXT,
+                                    Comments TEXT);
+        CREATE TABLE CitationLinkTable (RecID INTEGER PRIMARY KEY,
+                                        CitationID INTEGER, OwnerType INTEGER,
+                                        OwnerID INTEGER, SortOrder INTEGER);
+        CREATE TABLE AddressTable (AddressID INTEGER PRIMARY KEY, Name TEXT,
+                                   Street1 TEXT, City TEXT, State TEXT,
+                                   Zip TEXT, Country TEXT, Phone1 TEXT,
+                                   Email TEXT, URL TEXT);
+        CREATE TABLE AddressLinkTable (RecID INTEGER PRIMARY KEY,
+                                       AddressID INTEGER, OwnerType INTEGER,
+                                       OwnerID INTEGER);
+        CREATE TABLE MultimediaTable (MediaID INTEGER PRIMARY KEY,
+                                      MediaFile TEXT, MediaPath TEXT,
+                                      URL TEXT, MediaType INTEGER,
+                                      Description TEXT);
+        CREATE TABLE MediaLinkTable (RecID INTEGER PRIMARY KEY, MediaID INTEGER,
+                                     OwnerType INTEGER, OwnerID INTEGER);
     """)
     cur.execute(
         "INSERT INTO ConfigTable VALUES (1, 1, '', ?, 0)",
@@ -534,7 +574,8 @@ def synthetic_db() -> Iterator[str]:
     # RM stores Sex as 0 = male, 1 = female, 2 = unknown.
     for pid, uid, sex in ((1, "synth-1", 0), (2, "synth-2", 1), (3, "synth-3", 2)):
         cur.execute(
-            "INSERT INTO PersonTable VALUES (?, ?, ?, 0, 0)", (pid, uid, sex)
+            "INSERT INTO PersonTable (PersonID, UniqueID, Sex, Living, "
+            "IsPrivate, Note) VALUES (?, ?, ?, 0, 0, '')", (pid, uid, sex)
         )
     # Person 1: primary + three alt names. Person 2: ONLY an alt name —
     # no NameType=0 row, the edge case. Person 3: primary only.
@@ -552,18 +593,33 @@ def synthetic_db() -> Iterator[str]:
             "VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
             (nid, owner, surname, given, ntype, sdate, f"{given} {surname}"),
         )
-    for eid, owner in ((100, 1), (101, 1), (200, 2)):
+    # Event 100 carries place 1; event 101 and 200 have no place.
+    for eid, owner, place_id in ((100, 1, 1), (101, 1, 0), (200, 2, 0)):
         cur.execute(
             "INSERT INTO EventTable (EventID, EventType, OwnerType, OwnerID,"
-            " Date, SortDate, IsPrimary, Sentence) "
-            "VALUES (?, ?, 0, ?, '1 JAN 1900', 1, 0, '')",
-            (eid, _OWNER_TYPE_EVENT, owner),
+            " PlaceID, Date, SortDate, IsPrimary, Sentence) "
+            "VALUES (?, ?, 0, ?, ?, '1 JAN 1900', 1, 0, '')",
+            (eid, _OWNER_TYPE_EVENT, owner, place_id),
         )
+    # Place 1 is referenced by event 100. Place 2 is an RM master place:
+    # no event points at it, so it must not reach the export.
+    cur.execute("INSERT INTO PlaceTable (PlaceID, Name, Note) VALUES (1, 'Aba', '')")
+    cur.execute(
+        "INSERT INTO PlaceTable (PlaceID, Name, Note) "
+        "VALUES (2, 'ABA - Aba Nigeria', '')"
+    )
+    cur.execute("INSERT INTO FactTypeTable (FactTypeID, Name) VALUES (1, 'Birth')")
     # Family 1: person 1 + person 3 as parents, person 2 as their child.
     # Family 2: person 1 father, person 2 mother.
-    cur.execute("INSERT INTO FamilyTable VALUES (1, 1, 3, 0)")
+    cur.execute(
+        "INSERT INTO FamilyTable (FamilyID, FatherID, MotherID, ChildID, Note) "
+        "VALUES (1, 1, 3, 0, '')"
+    )
     cur.execute("INSERT INTO ChildTable VALUES (1, 2, 1, 1, 1, 1)")
-    cur.execute("INSERT INTO FamilyTable VALUES (2, 1, 2, 0)")
+    cur.execute(
+        "INSERT INTO FamilyTable (FamilyID, FatherID, MotherID, ChildID, Note) "
+        "VALUES (2, 1, 2, 0, '')"
+    )
     con.commit()
     con.close()
     yield tmp.name
@@ -677,6 +733,43 @@ def test_gender_matches_the_rm_sex_value(synthetic_people) -> None:
 
     unknown = render_person_xml(synthetic_people[3], change=0)
     assert "<gender>U</gender>" in unknown
+
+
+def test_only_referenced_places_are_exported(synthetic_db: str) -> None:
+    """A place no exported event references is not emitted.
+
+    RM's PlaceTable also holds *master* places — the parents in RM's
+    own place hierarchy, which no event ever points at — plus places
+    left behind by merges. A full export that emitted the whole table
+    created <placeobj> elements that nothing referenced ("ABA - Aba
+    Nigeria" and friends).
+    """
+    root = ET.fromstring(export_database(synthetic_db, change_ts=1700000000))
+    places = root.findall(f"{{{GRAMPS_NS}}}places/{{{GRAMPS_NS}}}placeobj")
+
+    titles = [
+        p.find(f"{{{GRAMPS_NS}}}ptitle").text
+        for p in places
+        if p.find(f"{{{GRAMPS_NS}}}ptitle") is not None
+    ]
+    assert titles == ["Aba"], f"unexpected places exported: {titles}"
+
+    # The stronger statement: every exported place is referenced by an
+    # event, and every event's place reference resolves.
+    place_handles = {p.get("handle") for p in places}
+    referenced = {
+        ev.find(f"{{{GRAMPS_NS}}}place").get("hlink")
+        for ev in root.findall(f"{{{GRAMPS_NS}}}events/{{{GRAMPS_NS}}}event")
+        if ev.find(f"{{{GRAMPS_NS}}}place") is not None
+    }
+    assert referenced <= place_handles, (
+        "an event references a place that was not exported: "
+        f"{sorted(referenced - place_handles)}"
+    )
+    assert place_handles <= referenced, (
+        "exported a place nothing references: "
+        f"{sorted(place_handles - referenced)}"
+    )
 
 
 def test_load_people_handles_person_with_nothing(synthetic_people) -> None:

@@ -80,37 +80,30 @@ def _now_ts() -> int:
 def load_places(
     con: sqlite3.Connection,
     *,
-    keep_ids: set[int] | None = None,
+    keep_ids: set[int],
 ) -> list[PlaceRecord]:
-    """Return distinct places, ordered by PlaceID for determinism.
+    """Return the places in ``keep_ids``, ordered by PlaceID for determinism.
 
-    ``keep_ids`` narrows to the given PlaceIDs. Pass ``None`` for the
-    full table. A place exists in the export only to satisfy an
-    ``<place hlink>`` on an exported event, so narrowing to the
-    referenced ids keeps the subset export from carrying the whole
-    PlaceTable.
+    A place exists in the export only to satisfy a ``<place hlink>`` on
+    an exported event, so the caller passes the ids its events
+    reference. There is deliberately no "give me the whole table" mode:
+    RM's PlaceTable also holds master places — the parents in RM's own
+    place hierarchy, which no event ever points at — and places left
+    behind by merges. Emitting those produced ``<placeobj>`` elements
+    that nothing referenced.
     """
-    if keep_ids is not None and not keep_ids:
+    if not keep_ids:
         return []
-    if keep_ids is None:
-        rows = con.execute(
-            """
-            SELECT PlaceID, Name
-            FROM PlaceTable
-            ORDER BY PlaceID
-            """
-        ).fetchall()
-    else:
-        placeholders = ",".join("?" for _ in keep_ids)
-        rows = con.execute(
-            f"""
-            SELECT PlaceID, Name
-            FROM PlaceTable
-            WHERE PlaceID IN ({placeholders})
-            ORDER BY PlaceID
-            """,
-            list(keep_ids),
-        ).fetchall()
+    placeholders = ",".join("?" for _ in keep_ids)
+    rows = con.execute(
+        f"""
+        SELECT PlaceID, Name
+        FROM PlaceTable
+        WHERE PlaceID IN ({placeholders})
+        ORDER BY PlaceID
+        """,
+        list(keep_ids),
+    ).fetchall()
     return [PlaceRecord(place_id=r["PlaceID"], name=r["Name"] or "") for r in rows]
 
 
@@ -711,12 +704,11 @@ def export_database(
         # Places are loaded after events because the scope is derived
         # from them: a place is in the export only if an exported
         # event references it. Loading before events would mean
-        # emitting the whole PlaceTable on every subset export.
+        # emitting the whole PlaceTable on every subset export — and
+        # in a full export it would emit RM's master places too, which
+        # no event points at.
         referenced_place_ids = {e.place_id for e in events if e.place_id}
-        places = load_places(
-            db.con,
-            keep_ids=None if person_ids is None else referenced_place_ids,
-        )
+        places = load_places(db.con, keep_ids=referenced_place_ids)
         place_strs_pre: tuple[str, ...] = tuple(
             render_place_xml(p, change=ts) for p in places
         )

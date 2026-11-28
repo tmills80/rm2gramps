@@ -90,7 +90,7 @@ missing, schema rejection, write failure).
 ## Testing
 
 - Run: `uv run pytest tests/ -q`
-- 219 tests: 154 run without the sample database, 65 are skipped
+- 220 tests: 155 run without the sample database, 65 are skipped
   until the fixture is available
 
 `SampleTree.rmtree` (RM 11, 4.6 MB) sits at the repository root and is
@@ -186,6 +186,14 @@ Three rules the code enforces and the tests pin:
   folds them into the `Person` bucket; dropping them cost 33 links
   and left 4 citations with no owner at all. Any other owner type
   outside 0–4 is warned and skipped.
+- **A `<placeobj>` exists only if an exported event references it.**
+  RM's `PlaceTable` also holds *master* places — the parents in RM's
+  own place hierarchy, which no event ever points at — and places left
+  behind by merges. A full export that emitted the whole table created
+  `<placeobj>` elements that nothing referenced ("ABA - Aba Nigeria").
+  `load_places()` deliberately has no "whole table" mode, so the
+  mistake cannot come back. Unreferenced `<citation>` / `<source>`
+  remain expected; unreferenced places are not.
 - **RM's `PersonTable.Sex` is 0 = male, 1 = female, 2 = unknown.**
   Not 0/1/2 = unknown/male/female — the schema doc claimed the
   opposite until 2026-11-27. RM's own query idiom joins `Sex = 0` to

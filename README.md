@@ -405,6 +405,15 @@ does *not* store unknown as 0. Two ways to check it against a real
 tree — the person in `FamilyTable.FatherID` is the husband, so their
 `Sex` must be 0, and the person in `MotherID` must be 1.
 
+### Places
+
+A `<placeobj>` is emitted only when an exported event references that
+place. RM's `PlaceTable` also holds **master places** — the parents in
+RM's own place hierarchy — and places left behind by merges; no event
+points at those, so they are not exported. (Place hierarchy itself is
+not carried across: Gramps places are flat, and `rm2gramps` renders
+the place name as RM stores it.)
+
 ## Identity
 
 | Object | Handle scheme | Display id |
@@ -474,7 +483,7 @@ Two things about `writer.py` that are easy to break:
 
 ## Tests
 
-219 tests — 154 run without the fixture, 65 are skipped until it is
+220 tests — 155 run without the fixture, 65 are skipped until it is
 available. Pure renderer tests need no fixture; writer and CLI tests
 use `SampleTree.rmtree` (RM 11.0, 4.6 MB) at the repo root.
 

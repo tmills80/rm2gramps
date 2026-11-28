@@ -18,7 +18,7 @@ anything — it is short and it binds.
 
 ```sh
 uv sync --all-extras      # setup
-uv run pytest tests/ -q   # run (219 tests)
+uv run pytest tests/ -q   # run (220 tests)
 ```
 
 `SampleTree.rmtree` (RM 11, 4.6 MB) sits at the repository root and is
@@ -112,6 +112,13 @@ Rules that the code enforces and the tests pin:
 - Unreferenced `<citation>` / `<source>` are **expected**, not a bug:
   some RM trees contain citations no owner links to. Every `<object>` /
   `<note>`, by contrast, must have at least one referencing owner.
+- **A `<placeobj>` exists only if an exported event references it.**
+  RM's `PlaceTable` also holds *master* places — the parents in RM's
+  own place hierarchy, which no event ever points at — and places left
+  behind by merges. A full export that emitted the whole table created
+  `<placeobj>` elements nothing referenced ("ABA - Aba Nigeria").
+  `load_places()` deliberately has no "whole table" mode, so the
+  mistake cannot come back.
 - `export_database(..., change_ts=N)` pins every `change=` attribute, and
   the `<created date=…>` header is derived from that same timestamp.
   The CLI passes it through `--change-ts` (or `SOURCE_DATE_EPOCH`), and
